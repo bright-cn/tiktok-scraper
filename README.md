@@ -2,7 +2,7 @@
 
 使用 Python 将 TikTok 个人资料、视频、评论和 TikTok Shop 商品抓取为 JSON。无需登录 TikTok，无需浏览器。基于 [Bright Data TikTok 爬虫工具 API](https://www.bright.cn/products/web-scraper/tiktok?utm_source=github&utm_medium=referral&utm_content=tiktok-scraper) 构建。新账户每月可获得 5,000 个免费积分。
 
-[![实时检查](https://github.com/bright-cn/tiktok-scraper/actions/workflows/live.yml/badge.svg)](https://github.com/bright-cn/tiktok-scraper/actions/workflows/live.yml) [![最后验证](https://img.shields.io/badge/last%20verified-9%20Nov%202026-brightgreen)](https://github.com/bright-cn/tiktok-scraper/actions/workflows/live.yml) <!-- verified: rewritten by the daily run -->
+[![实时检查](https://github.com/bright-cn/tiktok-scraper/actions/workflows/live.yml/badge.svg)](https://github.com/bright-cn/tiktok-scraper/actions/workflows/live.yml) [![最后验证](https://img.shields.io/badge/last%20verified-30%20Nov%202026-brightgreen)](https://github.com/bright-cn/tiktok-scraper/actions/workflows/live.yml) <!-- verified: rewritten by the weekly run -->
 
 [快速开始](#如何使用-python-抓取-tiktok-数据) · [无需登录](#无需登录或访问令牌即可抓取-tiktok) · [CLI](#批量-tiktok-爬虫-cli) · [端点](#抓取-tiktok-帖子个人资料评论和-tiktok-shop) · [数据](#tiktok-帖子数据字段json) · [错误](#tiktok-爬虫错误) · [MCP 和 Claude Code](#tiktok-mcp-服务器和-claude-code-技能) · [免费积分](#这个-tiktok-爬虫免费吗) · [文档](https://docs.brightdata.com/products/scrapers/tiktok/introduction) · [支持](#支持)
 
@@ -227,6 +227,9 @@ from brightdata import SyncBrightDataClient
 with SyncBrightDataClient(auto_create_zones=False) as client:
     result = client.search.tiktok.posts_by_keyword("street food", num_of_posts=2, timeout=900)
     for post in result.data:
+        if "error" in post:
+            print("error row:", post["error"])
+            continue
         print(post["account_id"], post["play_count"], post["url"])
 ```
 
@@ -276,7 +279,7 @@ def call(path, body=None):
         return json.load(response)
 
 
-product = "https://shop.tiktok.com/us/pdp/wireless-bluetooth-earphones-low-latency-gaming-gift/1732339489808880487"
+product = "https://shop.tiktok.com/us/pdp/the-ordinary-daily-hydration-bottle-practical-500ml-glass/1729507512389243913"
 job = call("/trigger?dataset_id=gd_m45m1u911dsa4274pi&include_errors=true", [{"url": product}])
 while call(f"/progress/{job['snapshot_id']}")["status"] not in ("ready", "failed"):
     time.sleep(10)
@@ -287,7 +290,7 @@ print(record["title"], record["final_price"], record["currency"], record["store_
 ```
 
 ```
-Wireless Bluetooth Earphones, Black TWS Gaming Headset 13.99 USD Saeme
+The Ordinary Daily Hydration Glass Bottle 19.99 USD The Ordinary Store
 ```
 
 其他每个端点都使用相同的 `/trigger` 调用，只需更换数据集、`type=discover_new&discover_by=...` 对和输入。添加 `&limit_per_input=N` 可限制发现数量：如果没有它，关键词或类别发现会返回所有匹配项，并对所有结果计费。以下每个输入均已于 2026-10-20 获实时 API 接受。其中多个输入与 API 参考页面不同，应以实时 API 为准：
@@ -318,7 +321,7 @@ url  create_time  description  hashtags  digg_count  comment_count  play_count  
 <details>
 <summary>全部 44 个字段及其类型和说明</summary>
 
-每天通过 `client.datasets.tiktok_posts.get_metadata()` 根据数据集架构重新生成，因此不会过时。帖子会包含适用于它的字段；示例文件包含这 44 个字段中的全部 44 个。
+每周通过 `client.datasets.tiktok_posts.get_metadata()` 根据数据集架构重新生成，因此不会过时。每条帖子仅包含适用于自身的字段；示例文件包含全部 44 个字段。
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -397,7 +400,7 @@ url  create_time  description  hashtags  digg_count  comment_count  play_count  
   ...
 ```
 
-包含一篇帖子及其所有字段的完整文件位于 [examples/sample_output.json](examples/sample_output.json)。
+包含全部字段的一条完整帖子文件位于 [examples/sample_output.json](https://github.com/bright-cn/tiktok-scraper/blob/main/examples/sample_output.json)。
 
 </details>
 
@@ -478,10 +481,10 @@ bdata pipelines run gd_lkf2st302ap89utw5k collect_by_url "https://www.tiktok.com
 2 条记录，16 个字段，2 分钟。每条评论消耗一个积分，因此请先检查帖子的 `comment_count`。未使用 `--timeout 900` 的同一命令曾在 CLI 默认的 600 秒超时后放弃。
 
 ```bash
-bdata pipelines run gd_m45m1u911dsa4274pi collect_by_url "https://shop.tiktok.com/us/pdp/wireless-bluetooth-earphones-low-latency-gaming-gift/1732339489808880487" --pretty
+bdata pipelines run gd_m45m1u911dsa4274pi collect_by_url "https://shop.tiktok.com/us/pdp/the-ordinary-daily-hydration-bottle-practical-500ml-glass/1729507512389243913" --pretty
 ```
 
-1 个商品，44 个字段，2 分钟。Shop 发现的工作方式相同，可使用 `discover_by_keyword --keyword`、`discover_by_category --category_url` 或 `discover_by_shop`，但获取两个商品需要 18 到 20 分钟，超过 600 秒的默认超时：请添加 `--timeout 1500`，或使用 `--async` 并稍后通过 `bdata pipelines results <snapshot_id>` 获取。
+1 个商品、49 个字段、15 秒。店铺发现可通过 `discover_by_keyword --keyword`、`discover_by_category --category_url` 或 `discover_by_shop` 以相同方式运行，但发现两个商品需要 18 至 20 分钟，超过默认的 600 秒限制：请添加 `--timeout 1500`，或者使用 `--async`，之后再通过 `bdata pipelines results <snapshot_id>` 获取结果。
 
 `bdata pipelines info <dataset_id> <method>` 会显示爬虫的输入字段。`bdata pipelines run --help` 会显示 `--format json|csv|ndjson|jsonl`、`-o FILE`、`--timeout` 和 `--async`。
 
@@ -493,11 +496,11 @@ bdata pipelines run gd_m45m1u911dsa4274pi collect_by_url "https://shop.tiktok.co
 
 ## 支持
 
-此存储库中的错误：[提交 issue](https://github.com/bright-cn/tiktok-scraper/issues)，[CONTRIBUTING.md](CONTRIBUTING.md) 说明了需要提供的内容。有关 API、你的账户或积分的任何问题，请联系 [Bright Data 支持团队](https://brightdata.zendesk.com/hc/en-us/requests/new)。
+此仓库中的错误：请[提交 issue](https://github.com/bright-cn/tiktok-scraper/issues)，[CONTRIBUTING.md](https://github.com/bright-cn/tiktok-scraper/blob/main/CONTRIBUTING.md) 中说明了需要提供的信息。有关 API、你的账户或额度的任何问题，请联系 [Bright Data 支持团队](https://brightdata.zendesk.com/hc/en-us/requests/new)。
 
 ## 许可证
 
-[Apache 2.0](LICENSE)。
+[Apache 2.0](https://github.com/bright-cn/tiktok-scraper/blob/main/LICENSE)。
 
 ## Node.js 版 TikTok 爬虫工具
 

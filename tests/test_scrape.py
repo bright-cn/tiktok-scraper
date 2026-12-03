@@ -266,7 +266,7 @@ def test_the_readme_excerpt_is_the_start_of_the_example_file():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
     assert "\n".join(sample.splitlines()[:20]) in readme, "README excerpt drifted from the file"
-    assert "](examples/sample_output.json)" in readme
+    assert "/blob/main/examples/sample_output.json)" in readme  # absolute: PyPI shows this README
 
 
 def test_every_in_page_link_has_its_heading():
@@ -276,3 +276,14 @@ def test_every_in_page_link_has_its_heading():
     anchors = {re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-") for h in headings}
     for anchor in re.findall(r"\]\(#([^)]+)\)", readme):
         assert anchor in anchors, f"#{anchor} points at no heading"
+
+
+def test_a_url_on_another_host_is_not_a_handle():
+    assert clean_handle("tiktok.com/@tiktok") == "tiktok"
+    for url in (
+        "https://evil.com/tiktok.com/@tiktok",
+        "https://tiktok.com.evil.com/@tiktok",
+        "https://nottiktok.com/@tiktok",
+    ):
+        with pytest.raises(ValueError):
+            clean_handle(url)
